@@ -5,13 +5,14 @@ import { EstadoUsuario, Grado, Logia, Rol, Usuario } from "../types";
 
 interface PerfilRow {
   id: string; nombre: string; email: string; rol: Rol; grado: Grado;
-  logia_id: string | null; estado: EstadoUsuario; foto: string | null; fecha_registro: string;
+  logia_id: string | null; estado: EstadoUsuario; foto: string | null;
+  fecha_registro: string; fecha_inicio: string | null;
 }
 function perfilAUsuario(p: PerfilRow): Usuario {
   return {
     id: p.id, nombre: p.nombre, email: p.email, rol: p.rol, grado: p.grado,
     logia_id: p.logia_id ?? "", estado: p.estado, foto: p.foto ?? undefined,
-    fecha_registro: p.fecha_registro,
+    fecha_registro: p.fecha_registro, fecha_inicio: p.fecha_inicio ?? undefined,
   };
 }
 
@@ -40,6 +41,13 @@ export async function adminSetEstado(sb: SupabaseClient, id: string, estado: Est
 
 export async function adminSetRol(sb: SupabaseClient, id: string, rol: Rol): Promise<void> {
   await sb.from("perfiles").update({ rol }).eq("id", id);
+}
+
+// Fija la fecha de ingreso del hermano a la logia (perfiles.fecha_inicio). La usa el secretario; es la
+// base tanto del % real de asistencia (solo cuentan tenidas desde el ingreso) como de las cápitas
+// exigibles. RPC security definer set_inicio_capita: acotada a secretario/tesorero/master de su logia.
+export async function adminSetFechaIngreso(sb: SupabaseClient, id: string, fecha: string): Promise<void> {
+  await sb.rpc("set_inicio_capita", { p_usuario: id, p_fecha: fecha });
 }
 
 export async function adminCambiarPalabra(sb: SupabaseClient, logiaId: string, clave: string): Promise<void> {
@@ -83,6 +91,24 @@ export async function adminEditarLogia(
   if (!error) return { ok: true };
   if (error.code === "23505") return { ok: false, error: "El número de logia ya está en uso." };
   return { ok: false, error: "No se pudo editar la logia. Verifica tus permisos." };
+}
+
+// Identidad de la logia: el secretario (o admin global) fija el oriente y sube el logo de su logia.
+// El logo va a un bucket público; se guarda su URL pública en logias.logo_url (se embebe en reportes).
+export async function adminSetLogiaBranding(
+  sb: SupabaseClient, logiaId: string, args: { oriente?: string; logo?: File | null },
+): Promise<{ error: string | null }> {
+  let logoUrl = "";
+  if (args.logo) {
+    const ruta = `${logiaId}/logo-${crypto.randomUUID()}-${args.logo.name}`;
+    const up = await sb.storage.from("logos").upload(ruta, args.logo, { upsert: true });
+    if (up.error) return { error: up.error.message };
+    logoUrl = sb.storage.from("logos").getPublicUrl(ruta).data.publicUrl;
+  }
+  const { error } = await sb.rpc("set_logia_branding", {
+    p_logia: logiaId, p_oriente: args.oriente ?? "", p_logo_url: logoUrl,
+  });
+  return { error: error?.message ?? null };
 }
 
 // Cambia el ciclo de vida de una logia. "inactiva" solo bloquea el registro de hermanos nuevos

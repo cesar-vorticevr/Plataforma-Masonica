@@ -1,9 +1,9 @@
 // Acceso a datos de Tenidas/asistencia (Supabase). RLS: acotado a la logia del administrador.
 // Módulo agnóstico: recibe el SupabaseClient por parámetro.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { Tenida } from "../types";
+import { Tenida, ClaseTenida, Camara } from "../types";
 
-export interface MiembroTenida { id: string; nombre: string }
+export interface MiembroTenida { id: string; nombre: string; fecha_inicio: string | null; fecha_registro: string }
 export interface AsistenciaRow { tenida_id: string; usuario_id: string; presente: boolean }
 
 export async function listTenidas(sb: SupabaseClient, logiaId: string): Promise<Tenida[]> {
@@ -11,14 +11,18 @@ export async function listTenidas(sb: SupabaseClient, logiaId: string): Promise<
   return (data ?? []) as Tenida[];
 }
 
-export async function addTenida(sb: SupabaseClient, logiaId: string, titulo: string, fechaISO: string): Promise<{ error: string | null }> {
-  const { error } = await sb.from("tenidas").insert({ logia_id: logiaId, titulo, fecha: fechaISO });
+// El título ya viene resuelto por el cliente (libre o autogenerado del catálogo), nunca vacío.
+export async function addTenida(
+  sb: SupabaseClient, logiaId: string,
+  clase: ClaseTenida, camara: Camara, fechaISO: string, titulo: string,
+): Promise<{ error: string | null }> {
+  const { error } = await sb.from("tenidas").insert({ logia_id: logiaId, clase, camara, fecha: fechaISO, titulo });
   return { error: error?.message ?? null };
 }
 
 export async function listMiembros(sb: SupabaseClient, logiaId: string): Promise<MiembroTenida[]> {
   const { data } = await sb
-    .from("perfiles").select("id,nombre")
+    .from("perfiles").select("id,nombre,fecha_inicio,fecha_registro")
     .eq("logia_id", logiaId).eq("estado", "validado").order("nombre");
   return (data ?? []) as MiembroTenida[];
 }

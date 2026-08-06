@@ -1,12 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
-import { listBuzon } from "@/lib/data/buzon";
+import { listBuzon, listHermanosLogia } from "@/lib/data/buzon";
 import BuzonClient from "./BuzonClient";
 
-// Server Component: lista los documentos del buzón (RLS solo administradores) en el servidor.
-export const metadata = { title: "Buzón interlogial · Plataforma Masónica" };
+// Server Component: mensajes del buzón de la logia (RLS: autor/destinatarios) + hermanos de la logia
+// para elegir destinatarios (RPC segura). El agrupado por hilo lo hace el cliente.
+export const metadata = { title: "Buzón · Plataforma Masónica" };
 
 export default async function Buzon() {
   const supabase = await createClient();
-  const docs = await listBuzon(supabase);
-  return <BuzonClient docs={docs} />;
+  const [mensajes, hermanos] = await Promise.all([
+    listBuzon(supabase),
+    listHermanosLogia(supabase),
+  ]);
+  return <BuzonClient mensajes={mensajes} hermanos={hermanos} />;
 }

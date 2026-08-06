@@ -5,9 +5,9 @@ import { createClient } from "@/lib/supabase/client";
 import { Card, PageTitle, Button, Input, Select, Badge, Modal } from "@/components/ui";
 import {
   adminValidar, adminSetEstado,
-  adminSetRol, adminCambiarPalabra, adminCrearLogia,
+  adminSetRol, adminSetFechaIngreso, adminCambiarPalabra, adminCrearLogia,
   adminDesignarSecretario, adminQuitarSecretario,
-  adminEditarLogia, adminSetEstadoLogia,
+  adminEditarLogia, adminSetEstadoLogia, adminSetLogiaBranding,
 } from "@/lib/data/identidad";
 import { getGenerales } from "@/lib/data/generales";
 import { escribirLogiaActiva } from "@/lib/logia-activa";
@@ -55,6 +55,7 @@ export default function AdminClient({ global, logiaId, logia, usuarios, logias }
 
       <div className="grid lg:grid-cols-3 gap-4 mb-6">
         <PalabraClave logia={logia} onSave={() => refrescar()} />
+        <IdentidadLogia logia={logia} onSave={() => refrescar()} />
         {global && <CrearLogia onCreated={alCrearLogia} />}
       </div>
 
@@ -111,6 +112,7 @@ function UsuarioRow({ u, global, onChange }: { u: Usuario; global: boolean; onCh
 
 function GestionUsuario({ u, global, onClose }: { u: Usuario; global: boolean; onClose: () => void }) {
   const [grado, setGrado] = useState<Grado>(u.grado ?? "aprendiz");
+  const [ingreso, setIngreso] = useState(u.fecha_inicio ? u.fecha_inicio.slice(0, 10) : "");
   const [guardando, setGuardando] = useState(false);
   const [generales, setGenerales] = useState<Generales | null>(null);
 
@@ -148,10 +150,24 @@ function GestionUsuario({ u, global, onClose }: { u: Usuario; global: boolean; o
           <p className="text-xs text-slate-400 mt-1">Al validar y asignar grado se habilita el acceso completo.</p>
         </div>
 
+        <div>
+          <label className="label">Fecha de ingreso a la logia</label>
+          <div className="flex gap-2">
+            <Input type="date" value={ingreso} onChange={e => setIngreso(e.target.value)} />
+            <Button variant="ghost" disabled={guardando || !ingreso}
+              onClick={() => accion(sb => adminSetFechaIngreso(sb, u.id, ingreso))}>Guardar</Button>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">Define desde cuándo cuenta su asistencia y sus cápitas. Si no se fija, se usa su fecha de registro.</p>
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
           <Button variant="ghost" disabled={guardando}
             onClick={() => accion(sb => adminSetRol(sb, u.id, u.rol === "tesorero" ? "hermano" : "tesorero"))}>
             {u.rol === "tesorero" ? "Quitar tesorero" : "Dar acceso de tesorero"}
+          </Button>
+          <Button variant="ghost" disabled={guardando}
+            onClick={() => accion(sb => adminSetRol(sb, u.id, u.rol === "hospitalario" ? "hermano" : "hospitalario"))}>
+            {u.rol === "hospitalario" ? "Quitar hospitalario" : "Dar acceso de hospitalario"}
           </Button>
           <Button variant="ghost" disabled={guardando}
             onClick={() => accion(sb => adminSetEstado(sb, u.id, u.estado === "bloqueado" ? "validado" : "bloqueado"))}>
@@ -331,6 +347,47 @@ function PalabraClave({ logia, onSave }: { logia: Logia; onSave: () => void }) {
         <Button onClick={guardar} disabled={guardando}>Guardar</Button>
       </div>
       <p className="text-xs text-slate-400 mt-1">Controla quién puede registrarse en esta logia.</p>
+    </Card>
+  );
+}
+
+// Identidad de la logia: el secretario fija el oriente y sube el logo (aparece en los reportes).
+function IdentidadLogia({ logia, onSave }: { logia: Logia; onSave: () => void }) {
+  const [oriente, setOriente] = useState(logia.oriente ?? "");
+  const [logo, setLogo] = useState<File | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
+
+  async function guardar() {
+    if (!oriente.trim() && !logo) { setError("Cambia el oriente o selecciona un logo."); return; }
+    setGuardando(true); setError("");
+    const { error } = await adminSetLogiaBranding(createClient(), logia.id, { oriente: oriente.trim(), logo });
+    setGuardando(false);
+    if (error) { setError("No se pudo guardar. Verifica tus permisos."); return; }
+    setLogo(null); onSave();
+  }
+
+  return (
+    <Card>
+      <h3 className="font-semibold text-navy mb-2 text-sm">Identidad de la logia</h3>
+      <div className="flex items-center gap-3 mb-2">
+        {logia.logo_url
+          // eslint-disable-next-line @next/next/no-img-element -- logo público de la logia
+          ? <img src={logia.logo_url} alt="Logo" className="w-12 h-12 object-contain rounded border border-slate-200" />
+          : <div className="w-12 h-12 rounded border border-slate-200 grid place-items-center text-slate-300">△</div>}
+        <div className="flex-1">
+          <label className="label">Logo (PNG/JPG)</label>
+          <input type="file" accept=".png,.jpg,.jpeg,.webp" className="input"
+            onChange={e => setLogo(e.target.files?.[0] ?? null)} />
+        </div>
+      </div>
+      <label className="label">Oriente</label>
+      <div className="flex gap-2">
+        <Input value={oriente} onChange={e => setOriente(e.target.value)} placeholder="Ciudad / oriente" />
+        <Button onClick={guardar} disabled={guardando}>Guardar</Button>
+      </div>
+      {error && <p className="text-rose-600 text-xs mt-1">{error}</p>}
+      <p className="text-xs text-slate-400 mt-1">El logo y el oriente aparecen en el encabezado de los reportes.</p>
     </Card>
   );
 }

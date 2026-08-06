@@ -5,12 +5,10 @@ import { resolverLogiaActiva } from "@/lib/data/logia-activa";
 import { accesoCompleto, esAdminLogia } from "@/lib/roles";
 import { Card, PageTitle, Stat, Badge } from "@/components/ui";
 import { ROL_LABEL, GRADO_LABEL } from "@/lib/types";
-import { listEvaluaciones } from "@/lib/data/salud";
 import { listPagos } from "@/lib/data/tesoreria";
 import { listTenidas, listAsistencias } from "@/lib/data/tenidas";
 import { listEventos } from "@/lib/data/eventos";
 import { rangoCapitas, cumplimiento } from "@/lib/capitas";
-import { fecha } from "@/lib/format";
 
 interface LogiaInfo { nombre: string; oriente: string }
 
@@ -32,11 +30,10 @@ export default async function Dashboard() {
   // selector del header. Sin logia en foco (global sin logias) no se consultan datos por logia.
   const { logiaId } = await resolverLogiaActiva(supabase, user);
 
-  const [logia, evals, pagos, tenidas, asistencias, conteo, eventos] = await Promise.all([
+  const [logia, pagos, tenidas, asistencias, conteo, eventos] = await Promise.all([
     logiaId
       ? supabase.from("logias").select("nombre,oriente").eq("id", logiaId).single().then(r => r.data as LogiaInfo | null)
       : Promise.resolve(null),
-    listEvaluaciones(supabase, user.id),
     listPagos(supabase, anio),
     logiaId ? listTenidas(supabase, logiaId) : Promise.resolve([]),
     listAsistencias(supabase),
@@ -46,17 +43,11 @@ export default async function Dashboard() {
     listEventos(supabase),
   ]);
 
-  const ultima = evals.length ? evals[evals.length - 1] : null;
   const c = cumplimiento(rangoCapitas(user.fecha_inicio, user.fecha_registro, anio), pagos);
   const cap = { pagados: c.pagados, count: c.count, pct: c.pct };
   const presentes = asistencias.filter(a => a.presente).length;
   const asis = { presentes, total: tenidas.length, pct: tenidas.length ? Math.round((presentes / tenidas.length) * 100) : 0 };
   const proximos = eventos.slice(0, 3);
-
-  const saludValue = ultima
-    ? (ultima.semaforo_metabolico === "rojo" || ultima.semaforo_oncologico === "rojo" ? "Atención"
-      : ultima.semaforo_metabolico === "amarillo" ? "Moderado" : "Bien")
-    : "Sin datos";
 
   return (
     <div>
@@ -71,7 +62,7 @@ export default async function Dashboard() {
               <div className="font-semibold text-amber-900">Tu cuenta está pendiente de validación</div>
               <p className="text-sm text-amber-800 mt-1">
                 Mientras el secretario de tu logia valida tu inscripción y asigna tu grado, solo puedes
-                llenar <Link href="/generales" className="underline">Generales</Link> y <Link href="/salud" className="underline">Salud</Link>.
+                llenar tus <Link href="/generales" className="underline">Generales</Link>.
                 Las demás secciones se habilitarán al validarte.
               </p>
             </div>
@@ -79,8 +70,7 @@ export default async function Dashboard() {
         </Card>
       )}
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Stat label="Salud" value={saludValue} sub={ultima ? `Última: ${fecha(ultima.fecha)}` : "Llena tu evaluación"} />
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         <Stat label="Cápitas pagadas" value={`${cap.pagados}/${cap.count}`} sub={`${cap.pct}% de cumplimiento`} />
         <Stat label="Asistencia" value={`${asis.pct}%`} sub={`${asis.presentes}/${asis.total} tenidas`} />
         {conteo !== null && <Stat label="Hermanos en tu logia" value={conteo} sub={logia?.oriente} />}
@@ -112,7 +102,6 @@ export default async function Dashboard() {
         <Card>
           <h3 className="font-semibold text-navy mb-3">Accesos rápidos</h3>
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <Link href="/salud" className="btn btn-ghost justify-start">❤️ Evaluar mi salud</Link>
             <Link href="/generales" className="btn btn-ghost justify-start">📋 Mis generales</Link>
             {accesoCompleto(user) && <Link href="/directorio" className="btn btn-ghost justify-start">💼 Directorio</Link>}
             {accesoCompleto(user) && <Link href="/trabajos" className="btn btn-ghost justify-start">📜 Trabajos</Link>}

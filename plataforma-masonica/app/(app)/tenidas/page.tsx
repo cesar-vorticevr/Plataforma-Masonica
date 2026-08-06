@@ -18,14 +18,18 @@ export default async function Tenidas() {
   const { logiaId, global } = await resolverLogiaActiva(supabase, perfil);
 
   // Sin logia en foco (global sin logias creadas): no consultar con id vacío.
-  const [tenidas, miembros, asistencias] = logiaId
+  const [tenidas, miembros, asistencias, logiaRow] = logiaId
     ? await Promise.all([
         listTenidas(supabase, logiaId),
         listMiembros(supabase, logiaId),
         listAsistencias(supabase),
+        supabase.from("logias").select("nombre,numero,oriente,logo_url").eq("id", logiaId).maybeSingle(),
       ])
-    : [[] as Tenida[], [] as MiembroTenida[], [] as AsistenciaRow[]];
+    : [[] as Tenida[], [] as MiembroTenida[], [] as AsistenciaRow[], { data: null }];
 
-  return <TenidasClient global={global} logiaId={logiaId}
+  const logia = ((logiaRow as { data: unknown } | undefined)?.data ?? null) as
+    { nombre: string; numero: number; oriente: string; logo_url?: string | null } | null;
+
+  return <TenidasClient global={global} logiaId={logiaId} logia={logia}
     tenidas={tenidas} miembros={miembros} asistencias={asistencias} />;
 }

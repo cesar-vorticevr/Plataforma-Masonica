@@ -23,8 +23,8 @@ export function validado(u: Usuario): boolean {
   return u.estado === "validado";
 }
 export function accesoCompleto(u: Usuario): boolean {
-  // Hermano necesita estar validado y con grado; los roles administrativos siempre.
-  if (esAdminLogia(u.rol) || u.rol === "tesorero") return true;
+  // Hermano necesita estar validado y con grado; los roles administrativos y oficiales siempre.
+  if (esAdminLogia(u.rol) || u.rol === "tesorero" || u.rol === "hospitalario") return true;
   return u.estado === "validado" && !!u.grado;
 }
 
@@ -32,9 +32,15 @@ export function accesoCompleto(u: Usuario): boolean {
 export const can = {
   verGenerales: (u: Usuario) => esAdminLogia(u.rol),
   publicarEventos: (u: Usuario) => esAdminLogia(u.rol),
-  buzonInterlogial: (u: Usuario) => esAdminLogia(u.rol),
+  // Buzón: mensajería dirigida entre hermanos de la MISMA logia → cualquier hermano validado.
+  buzonInterlogial: (u: Usuario) => accesoCompleto(u),
+  // Correspondencia: comunicación oficial ENTRE logias (secretarías) → administradores de logia.
   correspondencia: (u: Usuario) => esAdminLogia(u.rol),
   tesoreria: (u: Usuario) => u.rol === "tesorero" || u.rol === "secretario" || u.rol === "master",
+  // Beneficencia: el hospitalario administra; el secretario y el master la ven (secretario solo lectura).
+  beneficencia: (u: Usuario) => u.rol === "hospitalario" || u.rol === "secretario" || u.rol === "master",
+  // ¿Puede EDITAR la beneficencia? Solo hospitalario/master (el secretario es solo lectura).
+  editarBeneficencia: (u: Usuario) => u.rol === "hospitalario" || u.rol === "master",
   tenidas: (u: Usuario) => u.rol === "secretario" || u.rol === "master",
   // Cifras de cápitas en Estadísticas: master (todas), secretario (su logia) y Gran Secretario
   // (agregado por logia, sin datos individuales; §4.2 Tesorería = Agreg para Gran Secretario).
