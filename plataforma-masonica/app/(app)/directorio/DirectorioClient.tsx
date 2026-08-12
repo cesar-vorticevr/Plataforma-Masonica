@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
-import { Card, PageTitle, Button, Input, Textarea, Badge, Empty, Modal } from "@/components/ui";
+import { Card, Button, Input, Textarea, Badge, Empty, Modal } from "@/components/ui";
+import NetworkingTabs from "@/components/layout/NetworkingTabs";
 import { miPerfil, guardarPerfil } from "@/lib/data/directorio";
 import { enviar } from "@/lib/data/mensajes";
 import { PerfilProfesional, Logia, Usuario } from "@/lib/types";
@@ -23,7 +24,16 @@ function DirectorioInner({ user, perfiles, logias }: { user: Usuario; perfiles: 
   const [q, setQ] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [contact, setContact] = useState<{ id: string; nombre: string } | null>(null);
+  // Perfil propio, mostrado al inicio del directorio. Se recarga tras guardar (perfilVer).
+  const [miP, setMiP] = useState<PerfilProfesional | null>(null);
+  const [perfilVer, setPerfilVer] = useState(0);
+  useEffect(() => {
+    let activo = true;
+    miPerfil(createClient(), user.id).then(p => { if (activo) setMiP(p ?? null); });
+    return () => { activo = false; };
+  }, [user.id, perfilVer]);
 
+  const nombrePropio = (user.nombre ?? "").split("(")[0].trim() || "Hermano";
   const nombreLogia = (id?: string) => logias.find(l => l.id === id);
   const term = q.trim().toLowerCase();
   const visibles = perfiles.filter(p => {
@@ -36,9 +46,32 @@ function DirectorioInner({ user, perfiles, logias }: { user: Usuario; perfiles: 
 
   return (
     <div>
-      <PageTitle title="Directorio profesional"
-        subtitle="Contacta hermanos por sus servicios. Solo se muestran nombre, logia y datos profesionales."
-        action={<Button variant="gold" onClick={() => setEditOpen(true)}>Mi perfil profesional</Button>} />
+      <NetworkingTabs active="directorio" />
+      <p className="text-slate-500 text-sm mb-5">
+        Contacta hermanos por sus servicios. Solo se muestran nombre, logia y datos profesionales.
+      </p>
+
+      {/* Mi perfil, al inicio del directorio */}
+      <Card className="mb-5 border-gold/40">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-full bg-gold text-white grid place-items-center font-semibold shrink-0">{initials(nombrePropio)}</div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] font-semibold text-gold uppercase tracking-wide">Mi perfil</div>
+            <div className="font-semibold text-navy">{nombrePropio}</div>
+            {miP?.profesion || miP?.negocio || miP?.descripcion ? (
+              <>
+                <div className="text-sm text-slate-600">{miP?.profesion}{miP?.negocio ? ` · ${miP.negocio}` : ""}</div>
+                {miP?.descripcion && <p className="text-sm text-slate-600 mt-2">{miP.descripcion}</p>}
+                <div className="flex flex-wrap gap-1 mt-2">{(miP?.palabras_clave ?? []).map(k => <Badge key={k}>{k}</Badge>)}</div>
+                {!miP?.mostrar_en_directorio && <p className="text-xs text-amber-600 mt-2">Tu perfil está oculto para otros hermanos.</p>}
+              </>
+            ) : (
+              <p className="text-sm text-slate-500 mt-1">Aún no has completado tu perfil profesional.</p>
+            )}
+          </div>
+          <Button variant="gold" className="shrink-0" onClick={() => setEditOpen(true)}>Editar perfil</Button>
+        </div>
+      </Card>
 
       <div className="mb-5">
         <Input placeholder="Buscar por profesión, negocio o palabra clave…" value={q} onChange={e => setQ(e.target.value)} />
@@ -70,7 +103,7 @@ function DirectorioInner({ user, perfiles, logias }: { user: Usuario; perfiles: 
         </div>
       )}
 
-      {editOpen && <EditarPerfil user={user} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); router.refresh(); }} />}
+      {editOpen && <EditarPerfil user={user} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); setPerfilVer(v => v + 1); router.refresh(); }} />}
       {contact && <Contactar user={user} para={contact} onClose={() => setContact(null)}
         onSent={() => { setContact(null); router.push("/mensajes"); }} />}
     </div>
