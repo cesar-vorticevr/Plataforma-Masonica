@@ -43,10 +43,19 @@ export default async function Dashboard() {
     listEventos(supabase),
   ]);
 
-  const c = cumplimiento(rangoCapitas(user.fecha_inicio, user.fecha_registro, anio), pagos);
+  // Cumplimiento PERSONAL del hermano: solo sus pagos, no los de toda la logia. `listPagos` trae los
+  // pagos de todos los hermanos (la RLS los acota a la logia), así que hay que filtrar por usuario;
+  // de lo contrario el conteo mezcla pagos de varios hermanos y el porcentaje puede superar 100%.
+  const misPagos = pagos.filter(p => p.usuario_id === authUser.id);
+  const c = cumplimiento(rangoCapitas(user.fecha_inicio, user.fecha_registro, anio), misPagos);
   const cap = { pagados: c.pagados, count: c.count, pct: c.pct };
-  const presentes = asistencias.filter(a => a.presente).length;
-  const asis = { presentes, total: tenidas.length, pct: tenidas.length ? Math.round((presentes / tenidas.length) * 100) : 0 };
+  // Asistencia PERSONAL del hermano: presencias suyas sobre las tenidas elegibles (desde su ingreso).
+  // Antes se dividían las presencias de TODA la logia entre el nº de tenidas, lo que podía superar 100%.
+  const ingreso = user.fecha_inicio ?? user.fecha_registro;
+  const elegibles = tenidas.filter(t => !ingreso || new Date(t.fecha) >= new Date(ingreso));
+  const elegibleIds = new Set(elegibles.map(t => t.id));
+  const presentes = asistencias.filter(a => a.usuario_id === authUser.id && a.presente && elegibleIds.has(a.tenida_id)).length;
+  const asis = { presentes, total: elegibles.length, pct: elegibles.length ? Math.round((presentes / elegibles.length) * 100) : 0 };
   const proximos = eventos.slice(0, 3);
 
   return (
@@ -103,7 +112,7 @@ export default async function Dashboard() {
           <h3 className="font-semibold text-navy mb-3">Accesos rápidos</h3>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Link href="/generales" className="btn btn-ghost justify-start">📋 Mis generales</Link>
-            {accesoCompleto(user) && <Link href="/directorio" className="btn btn-ghost justify-start">💼 Directorio</Link>}
+            {accesoCompleto(user) && <Link href="/directorio" className="btn btn-ghost justify-start">🤝 Networking</Link>}
             {accesoCompleto(user) && <Link href="/trabajos" className="btn btn-ghost justify-start">📜 Trabajos</Link>}
             {esAdminLogia(user.rol) && <Link href="/admin" className="btn btn-ghost justify-start">⚙️ Administrar</Link>}
             <Link href="/cumplimientos" className="btn btn-ghost justify-start">✅ Cumplimientos</Link>

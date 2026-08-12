@@ -17,6 +17,7 @@ import {
 } from "@/lib/types";
 import { money, fecha as fmtFecha } from "@/lib/format";
 import { documentoReporte } from "@/lib/reporte";
+import { can } from "@/lib/roles";
 
 type Tab = "resumen" | "caja" | "capitas" | "cargos" | "estado";
 const TABS: { id: Tab; label: string }[] = [
@@ -58,6 +59,10 @@ export default function TesoreriaClient(props: Props) {
 
   if (!user) return null;
 
+  // El secretario ve la tesorería y descarga reportes, pero NO edita (tesorero/master editan).
+  // Esto es solo UX: el bloqueo real lo impone la RLS del servidor.
+  const puedeEditar = can.editarTesoreria(user);
+
   const miembros = miembrosRaw.filter(m => m.rol === "hermano" || m.rol === "tesorero" || m.rol === "secretario" || m.rol === "hospitalario");
   const miembroPorId = (id: string) => miembros.find(m => m.id === id);
   const nombrePorId = (id: string) => nombreCorto(miembroPorId(id)?.nombre ?? "Hermano");
@@ -96,18 +101,20 @@ export default function TesoreriaClient(props: Props) {
   const refrescar = () => router.refresh();
 
   // ---- Acciones ----
-  async function guardarMonto() { await setCapita(sb(), logiaId, Number(montoEdit) || 0); refrescar(); }
+  async function guardarMonto() { if (!puedeEditar) return; await setCapita(sb(), logiaId, Number(montoEdit) || 0); refrescar(); }
   async function cambiarInicio(id: string, value: string) {
+    if (!puedeEditar) return;
     if (value) { await setInicioCapita(sb(), id, value + "-01"); refrescar(); }
   }
   async function agregarMovimiento() {
+    if (!puedeEditar) return;
     const monto = Number(mov.monto);
     if (sinLogia || !mov.concepto.trim() || !(monto > 0) || !mov.fecha) return;
     await crearMovimiento(sb(), { logia_id: logiaId, tipo: mov.tipo, fecha: mov.fecha, concepto: mov.concepto.trim(), monto, folio: mov.folio.trim() || null }, user!.id);
     setMov({ tipo: "ingreso", fecha: hoyISO(), concepto: "", monto: "", folio: "" });
     refrescar();
   }
-  async function borrarMovimiento(id: string) { await eliminarMovimiento(sb(), id); refrescar(); }
+  async function borrarMovimiento(id: string) { if (!puedeEditar) return; await eliminarMovimiento(sb(), id); refrescar(); }
 
   // Meses ofrecibles para el hermano seleccionado (esperados menos los ya cubiertos por un cargo).
   const ofrecidos = cargo.usuario_id
@@ -120,6 +127,7 @@ export default function TesoreriaClient(props: Props) {
   function toggleMes(cod: number) { setCapSel(s => s.includes(cod) ? s.filter(x => x !== cod) : [...s, cod].sort((a, b) => a - b)); }
 
   async function agregarCargo() {
+    if (!puedeEditar) return;
     if (sinLogia || !cargo.usuario_id || !cargo.fecha) return;
     if (cargo.categoria === "capita") {
       if (!(capita > 0) || capSel.length === 0) return;
@@ -135,9 +143,9 @@ export default function TesoreriaClient(props: Props) {
     setCapSel([]);
     refrescar();
   }
-  async function marcarPagado(c: Cargo) { await pagarCargo(sb(), c, hoyISO(), user!.id); refrescar(); }
-  async function reabrir(c: Cargo) { await reabrirCargo(sb(), c, user!.id); refrescar(); }
-  async function borrarCargo(c: Cargo) { await eliminarCargo(sb(), c, user!.id); refrescar(); }
+  async function marcarPagado(c: Cargo) { if (!puedeEditar) return; await pagarCargo(sb(), c, hoyISO(), user!.id); refrescar(); }
+  async function reabrir(c: Cargo) { if (!puedeEditar) return; await reabrirCargo(sb(), c, user!.id); refrescar(); }
+  async function borrarCargo(c: Cargo) { if (!puedeEditar) return; await eliminarCargo(sb(), c, user!.id); refrescar(); }
 
   // ---- Impresión / PDF (ventana imprimible → Guardar como PDF) ----
   function imprimir(subtitulo: string, cuerpo: string) {
@@ -201,6 +209,7 @@ export default function TesoreriaClient(props: Props) {
       />
 
       {sinLogia && <Card className="mb-6"><p className="text-sm text-amber-700">Selecciona una logia activa en el encabezado para operar la tesorería.</p></Card>}
+      {!puedeEditar && !sinLogia && <Card className="mb-6"><p className="text-sm text-slate-500">Vista de <b>solo lectura</b>: puedes consultar la tesorería y descargar reportes, pero no registrar movimientos, cargos ni cápitas (eso lo hace el tesorero).</p></Card>}
 
       <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200">
         {TABS.map(t => (
@@ -224,6 +233,7 @@ export default function TesoreriaClient(props: Props) {
       {/* ---------------- LIBRO DE CAJA ---------------- */}
       {tab === "caja" && (
         <div className="grid lg:grid-cols-3 gap-6">
+          {puedeEditar && (
           <Card>
             <h3 className="font-semibold text-navy mb-3">Registrar movimiento</h3>
             <div className="space-y-3">
@@ -238,8 +248,9 @@ export default function TesoreriaClient(props: Props) {
               <Button onClick={agregarMovimiento} className="w-full" disabled={sinLogia}>Agregar</Button>
             </div>
           </Card>
+          )}
 
-          <Card className="lg:col-span-2 p-0 overflow-x-auto">
+          <Card className={`${puedeEditar ? "lg:col-span-2" : "lg:col-span-3"} p-0 overflow-x-auto`}>
             <table className="w-full text-sm">
               <thead><tr className="text-slate-500 border-b">
                 <th className="text-left p-3">Fecha</th><th className="text-left p-3">Concepto</th>
@@ -254,7 +265,7 @@ export default function TesoreriaClient(props: Props) {
                     <td className="p-3 text-slate-500">{folioLabel(m.folio)}</td>
                     <td className="p-3 text-center"><Badge color={m.tipo === "ingreso" ? "green" : "red"}>{TIPO_MOVIMIENTO_LABEL[m.tipo]}</Badge></td>
                     <td className={`p-3 text-right font-medium whitespace-nowrap ${m.tipo === "ingreso" ? "text-emerald-700" : "text-rose-600"}`}>{m.tipo === "egreso" ? "−" : ""}{money(m.monto)}</td>
-                    <td className="p-3 text-right"><button onClick={() => borrarMovimiento(m.id)} className="text-slate-400 hover:text-rose-600 text-xs">Eliminar</button></td>
+                    <td className="p-3 text-right">{puedeEditar && <button onClick={() => borrarMovimiento(m.id)} className="text-slate-400 hover:text-rose-600 text-xs">Eliminar</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -268,14 +279,21 @@ export default function TesoreriaClient(props: Props) {
       {tab === "capitas" && (
         <div>
           <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
-            <Card className="flex-1 min-w-[260px]">
-              <label className="label">Monto de cápita ({periodicidad})</label>
-              <div className="flex gap-2 max-w-xs">
-                <Input value={montoEdit} onChange={e => setMontoEdit(e.target.value)} type="number" min="0" step="0.01" />
-                <Button onClick={guardarMonto} disabled={sinLogia}>Guardar</Button>
-              </div>
-              <p className="text-xs text-slate-400 mt-2">El cobro de cápitas se hace desde la pestaña <b>Cargos</b>, seleccionando los meses adeudados.</p>
-            </Card>
+            {puedeEditar ? (
+              <Card className="flex-1 min-w-[260px]">
+                <label className="label">Monto de cápita ({periodicidad})</label>
+                <div className="flex gap-2 max-w-xs">
+                  <Input value={montoEdit} onChange={e => setMontoEdit(e.target.value)} type="number" min="0" step="0.01" />
+                  <Button onClick={guardarMonto} disabled={sinLogia}>Guardar</Button>
+                </div>
+                <p className="text-xs text-slate-400 mt-2">El cobro de cápitas se hace desde la pestaña <b>Cargos</b>, seleccionando los meses adeudados.</p>
+              </Card>
+            ) : (
+              <Card className="flex-1 min-w-[260px]">
+                <label className="label">Monto de cápita ({periodicidad})</label>
+                <div className="text-xl font-bold text-navy">{money(capita)}</div>
+              </Card>
+            )}
             <Button variant="gold" onClick={descargarInformeCapitas} disabled={sinLogia || miembros.length === 0}>Informe general de cápitas (PDF)</Button>
           </div>
 
@@ -297,8 +315,10 @@ export default function TesoreriaClient(props: Props) {
                     <tr key={h.id} className="border-b last:border-0">
                       <td className="p-3 font-medium text-slate-700 sticky left-0 bg-white whitespace-nowrap">{nombreCorto(h.nombre)}</td>
                       <td className="p-1 text-center">
-                        <input type="month" value={desde} onChange={e => cambiarInicio(h.id, e.target.value)}
-                          className="border border-slate-200 rounded px-1 py-0.5 text-xs w-28" />
+                        {puedeEditar
+                          ? <input type="month" value={desde} onChange={e => cambiarInicio(h.id, e.target.value)}
+                              className="border border-slate-200 rounded px-1 py-0.5 text-xs w-28" />
+                          : <span className="text-xs text-slate-500">{desde}</span>}
                       </td>
                       {MESES.map((m, i) => {
                         const mes = i + 1, code = codigoMes(anio, mes);
@@ -333,6 +353,7 @@ export default function TesoreriaClient(props: Props) {
       {/* ---------------- CARGOS ---------------- */}
       {tab === "cargos" && (
         <div className="grid lg:grid-cols-3 gap-6">
+          {puedeEditar && (
           <Card>
             <h3 className="font-semibold text-navy mb-3">Cargar a un hermano</h3>
             <div className="space-y-3">
@@ -378,8 +399,9 @@ export default function TesoreriaClient(props: Props) {
               <Button onClick={agregarCargo} className="w-full" disabled={sinLogia || (cargo.categoria === "capita" && capSel.length === 0)}>Cargar</Button>
             </div>
           </Card>
+          )}
 
-          <Card className="lg:col-span-2 p-0 overflow-x-auto">
+          <Card className={`${puedeEditar ? "lg:col-span-2" : "lg:col-span-3"} p-0 overflow-x-auto`}>
             <table className="w-full text-sm">
               <thead><tr className="text-slate-500 border-b">
                 <th className="text-left p-3">Hermano</th><th className="text-left p-3">Concepto</th>
@@ -396,10 +418,14 @@ export default function TesoreriaClient(props: Props) {
                     <td className="p-3 text-right font-medium whitespace-nowrap">{money(c.monto)}</td>
                     <td className="p-3 text-center"><Badge color={c.estado === "pagado" ? "green" : "yellow"}>{ESTADO_CARGO_LABEL[c.estado]}</Badge></td>
                     <td className="p-3 text-right whitespace-nowrap">
-                      {c.estado === "pendiente"
-                        ? <button onClick={() => marcarPagado(c)} className="text-emerald-700 hover:underline text-xs mr-3">Pagar</button>
-                        : <button onClick={() => reabrir(c)} className="text-slate-400 hover:text-slate-700 text-xs mr-3">Reabrir</button>}
-                      <button onClick={() => borrarCargo(c)} className="text-slate-400 hover:text-rose-600 text-xs">Eliminar</button>
+                      {puedeEditar ? (
+                        <>
+                          {c.estado === "pendiente"
+                            ? <button onClick={() => marcarPagado(c)} className="text-emerald-700 hover:underline text-xs mr-3">Pagar</button>
+                            : <button onClick={() => reabrir(c)} className="text-slate-400 hover:text-slate-700 text-xs mr-3">Reabrir</button>}
+                          <button onClick={() => borrarCargo(c)} className="text-slate-400 hover:text-rose-600 text-xs">Eliminar</button>
+                        </>
+                      ) : <span className="text-slate-300 text-xs">—</span>}
                     </td>
                   </tr>
                 ))}

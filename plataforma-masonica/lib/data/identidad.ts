@@ -100,8 +100,10 @@ export async function adminSetLogiaBranding(
 ): Promise<{ error: string | null }> {
   let logoUrl = "";
   if (args.logo) {
+    // Nombre único por subida (UUID) → un INSERT simple basta; sin `upsert` no se exige la policy
+    // SELECT que el bucket `logos` no define (esa era la causa del "Verifica tus permisos" al secretario).
     const ruta = `${logiaId}/logo-${crypto.randomUUID()}-${args.logo.name}`;
-    const up = await sb.storage.from("logos").upload(ruta, args.logo, { upsert: true });
+    const up = await sb.storage.from("logos").upload(ruta, args.logo);
     if (up.error) return { error: up.error.message };
     logoUrl = sb.storage.from("logos").getPublicUrl(ruta).data.publicUrl;
   }

@@ -102,12 +102,12 @@ export default function BeneficenciaClient({ logiaId, logia, movimientos, tenida
   return (
     <div>
       <PageTitle
-        title="Beneficencia"
+        title="Hospitalería"
         subtitle={logia ? `${logia.nombre} Nº ${logia.numero} · Fondo del Saco de beneficencia` : "Fondo de beneficencia"}
         action={<div className="text-right"><div className="text-xs text-slate-500">Saldo del fondo</div><div className={`text-xl font-bold ${saldo < 0 ? "text-rose-600" : "text-navy"}`}>{money(saldo)}</div></div>}
       />
 
-      {!puedeEditar && <Card className="mb-6"><p className="text-sm text-slate-500">Vista de <b>solo lectura</b>: como secretario puedes consultar el fondo de beneficencia, pero no editarlo.</p></Card>}
+      {!puedeEditar && <Card className="mb-6"><p className="text-sm text-slate-500">Vista de <b>solo lectura</b>: puedes consultar el fondo de beneficencia y descargar reportes, pero no editarlo.</p></Card>}
       {sinLogia && <Card className="mb-6"><p className="text-sm text-amber-700">Selecciona una logia activa en el encabezado.</p></Card>}
 
       <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200">

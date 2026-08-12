@@ -8,6 +8,7 @@ export type Rol =
   | "secretario"      // administra su logia
   | "tesorero"        // gestiona cápitas de su logia
   | "hospitalario"    // administra la beneficencia (Saco de beneficencia) de su logia
+  | "venerable_maestro" // oficial de SOLO LECTURA: ve todo de su logia y descarga reportes, no edita
   | "hermano";        // miembro
 
 export type Grado = "aprendiz" | "companero" | "maestro" | null;
@@ -244,6 +245,8 @@ export interface Tenida {
   titulo: string;
   clase: ClaseTenida;
   camara: Camara;
+  acta_path?: string | null;    // ruta del acta en el bucket 'actas' (null si no tiene acta)
+  acta_nombre?: string | null;  // nombre original del archivo del acta
 }
 
 export interface Asistencia {
@@ -270,6 +273,7 @@ export const ROL_LABEL: Record<Rol, string> = {
   secretario: "Secretario",
   tesorero: "Tesorero",
   hospitalario: "Hospitalario",
+  venerable_maestro: "Venerable Maestro",
   hermano: "Hermano",
 };
 export const MESES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];

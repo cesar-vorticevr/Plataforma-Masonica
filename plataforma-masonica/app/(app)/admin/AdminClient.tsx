@@ -170,6 +170,10 @@ function GestionUsuario({ u, global, onClose }: { u: Usuario; global: boolean; o
             {u.rol === "hospitalario" ? "Quitar hospitalario" : "Dar acceso de hospitalario"}
           </Button>
           <Button variant="ghost" disabled={guardando}
+            onClick={() => accion(sb => adminSetRol(sb, u.id, u.rol === "venerable_maestro" ? "hermano" : "venerable_maestro"))}>
+            {u.rol === "venerable_maestro" ? "Quitar Venerable Maestro" : "Dar acceso de Venerable Maestro"}
+          </Button>
+          <Button variant="ghost" disabled={guardando}
             onClick={() => accion(sb => adminSetEstado(sb, u.id, u.estado === "bloqueado" ? "validado" : "bloqueado"))}>
             {u.estado === "bloqueado" ? "Desbloquear" : "Bloquear"}
           </Button>
@@ -331,9 +335,11 @@ function CrearLogia({ onCreated }: { onCreated: (id: string) => void }) {
 }
 
 function PalabraClave({ logia, onSave }: { logia: Logia; onSave: () => void }) {
-  // No se muestra el hash: el campo arranca vacío para fijar una nueva palabra clave.
+  // La palabra clave se guarda como hash irreversible: NO se puede mostrar en texto plano. Solo se
+  // indica si ya hay una configurada; el campo arranca vacío para fijar/cambiar la palabra clave.
   const [val, setVal] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const configurada = !!(logia.palabra_clave && String(logia.palabra_clave).trim());
   async function guardar() {
     if (!val) return;
     setGuardando(true);
@@ -341,12 +347,17 @@ function PalabraClave({ logia, onSave }: { logia: Logia; onSave: () => void }) {
   }
   return (
     <Card>
-      <h3 className="font-semibold text-navy mb-2 text-sm">Palabra clave de la logia</h3>
+      <h3 className="font-semibold text-navy mb-2 text-sm">{configurada ? "Cambiar palabra clave de la logia" : "Palabra clave de la logia"}</h3>
       <div className="flex gap-2">
         <Input value={val} onChange={e => setVal(e.target.value)} placeholder="Nueva palabra clave" />
-        <Button onClick={guardar} disabled={guardando}>Guardar</Button>
+        <Button onClick={guardar} disabled={guardando || !val}>Guardar</Button>
       </div>
-      <p className="text-xs text-slate-400 mt-1">Controla quién puede registrarse en esta logia.</p>
+      <p className="text-xs text-slate-400 mt-1">
+        {configurada
+          ? "Hay una palabra clave configurada. Por seguridad no se puede mostrar; escribe una nueva para reemplazarla."
+          : "Aún no hay palabra clave. Escribe una para habilitar el registro de hermanos en esta logia."}
+      </p>
+      <p className="text-xs text-slate-400">Controla quién puede registrarse en esta logia.</p>
     </Card>
   );
 }

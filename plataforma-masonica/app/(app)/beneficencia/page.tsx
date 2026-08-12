@@ -7,7 +7,7 @@ import BeneficenciaClient from "./BeneficenciaClient";
 
 // Server Component: carga los movimientos del fondo de beneficencia y las tenidas de la logia (RLS por
 // logia). El hospitalario administra; el secretario ve en solo lectura (lo decide el cliente por rol).
-export const metadata = { title: "Beneficencia · Plataforma Masónica" };
+export const metadata = { title: "Hospitalería · Plataforma Masónica" };
 
 export default async function Beneficencia() {
   const supabase = await createClient();

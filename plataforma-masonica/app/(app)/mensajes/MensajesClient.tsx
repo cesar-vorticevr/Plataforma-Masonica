@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
-import { Card, PageTitle, Button, Empty } from "@/components/ui";
+import { Card, Button, Empty } from "@/components/ui";
+import NetworkingTabs from "@/components/layout/NetworkingTabs";
 import { listMensajes, enviar, marcarLeidos } from "@/lib/data/mensajes";
 import { MensajeProfesional, Usuario } from "@/lib/types";
 import { initials, fechaHora } from "@/lib/format";
@@ -38,6 +39,10 @@ function MensajesInner({ user, inicial }: { user: Usuario; inicial: MensajeProfe
     const o = otroDe(m);
     if (!contactos.some(c => c.id === o.id)) contactos.push(o);
   }
+  // Mensajes sin leer que me envió cada contacto (para saber de quién es el pendiente).
+  const noLeidosDe = (cid: string) => msgs.filter(m => m.de_usuario_id === cid && m.a_usuario_id === user.id && !m.leido).length;
+  // Las conversaciones con mensajes sin leer se muestran primero.
+  contactos.sort((a, b) => noLeidosDe(b.id) - noLeidosDe(a.id));
   const activoNombre = contactos.find(c => c.id === activo)?.nombre ?? "";
   const conv = activo ? msgs.filter(m => m.de_usuario_id === activo || m.a_usuario_id === activo) : [];
 
@@ -57,18 +62,24 @@ function MensajesInner({ user, inicial }: { user: Usuario; inicial: MensajeProfe
 
   return (
     <div>
-      <PageTitle title="Mensajes profesionales" subtitle="Buzón interno para contacto profesional entre hermanos." />
+      <NetworkingTabs active="mensajes" />
       <div className="grid md:grid-cols-3 gap-4">
         <Card className="md:col-span-1 p-0 overflow-hidden">
           <div className="p-4 border-b font-semibold text-navy text-sm">Conversaciones</div>
           {contactos.length === 0 ? <Empty>Sin mensajes aún.</Empty> :
-            contactos.map(c => (
-              <button key={c.id} onClick={() => abrir(c.id)}
-                className={`w-full flex items-center gap-3 p-3 text-left hover:bg-slate-50 ${activo === c.id ? "bg-slate-100" : ""}`}>
-                <div className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center text-xs font-semibold">{initials(c.nombre)}</div>
-                <div className="text-sm font-medium text-slate-700 truncate">{c.nombre.split("(")[0].trim()}</div>
-              </button>
-            ))}
+            contactos.map(c => {
+              const nl = noLeidosDe(c.id);
+              return (
+                <button key={c.id} onClick={() => abrir(c.id)}
+                  className={`w-full flex items-center gap-3 p-3 text-left hover:bg-slate-50 ${activo === c.id ? "bg-slate-100" : ""}`}>
+                  <div className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center text-xs font-semibold shrink-0">{initials(c.nombre)}</div>
+                  <div className={`flex-1 min-w-0 text-sm truncate ${nl ? "font-semibold text-navy" : "font-medium text-slate-700"}`}>{c.nombre.split("(")[0].trim()}</div>
+                  {nl > 0 && (
+                    <span className="shrink-0 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px]" title={`${nl} sin leer`}>{nl}</span>
+                  )}
+                </button>
+              );
+            })}
         </Card>
 
         <Card className="md:col-span-2 flex flex-col p-0 min-h-[420px]">
