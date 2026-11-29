@@ -46,7 +46,9 @@ datos por logia y por grado**.
 
 - **Next.js 16** (App Router, Turbopack) · **React 19** · **TypeScript** (strict) · **Tailwind CSS 3**
 - **Supabase** (Postgres + Auth email/Google + Storage + RLS) como backend de producción
-- Despliegue objetivo: Vercel + Supabase (Opción A de la especificación)
+- Despliegue objetivo: **Cloudflare Workers** (adaptador OpenNext, `@opennextjs/cloudflare`) + Supabase.
+  Variante de la Opción A de la especificación: el hosting pasó de Vercel a Cloudflare (dominio, DNS, CI
+  y app en Cloudflare); Supabase sigue siendo el backend gestionado. Ver §8.4 y `wrangler.jsonc`.
 
 La aplicación vive en **`plataforma-masonica/`** (no en la raíz). OpenSpec y los docs viven en
 la raíz.
@@ -342,8 +344,21 @@ deriva). La semilla local vive en `supabase/seed.sql`. Mantén las migraciones *
 `docker-compose.yml`, optimización de imágenes/capas, networking de contenedores. Para el stack de
 Supabase local, manda la skill `supabase` (es el CLI quien orquesta esos contenedores, no se escriben a mano).
 
-**Producción NO usa Docker:** el despliegue productivo es Vercel (Opción A). Estos contenedores son
-solo para desarrollo local reproducible.
+**Producción NO usa Docker:** el despliegue productivo es **Cloudflare Workers** (OpenNext). Estos
+contenedores son solo para desarrollo local reproducible.
+
+### 8.4b Despliegue en Cloudflare (OpenNext)
+
+- La app se empaqueta para Workers con `@opennextjs/cloudflare`. Config en `wrangler.jsonc`
+  (`main: .open-next/worker.js`, `compatibility_flags: ["nodejs_compat"]`) y `open-next.config.ts`.
+- Scripts: `npm run cf:preview` (build + preview local), `npm run cf:deploy` (build + deploy),
+  `npm run cf:typegen`. **No corras el build de OpenNext en Windows** (no soportado oficialmente):
+  usa WSL o, preferido, el CI de Cloudflare (Workers Builds) desde GitHub.
+- Variables de entorno: se definen como Secrets/Vars del Worker (panel de Cloudflare o
+  `wrangler secret put`), **no** en `wrangler.jsonc`. En local se leen de `.env.local` / `.dev.vars`.
+- El `proxy.ts` (refresco de sesión Supabase) tiene soporte **experimental** en el adaptador
+  (desde 1.20.3): **verificar el login en un deploy real** antes de dar por buena la autenticación.
+- Next debe ser **≥ 16.4.5** (peer dependency del adaptador).
 
 ---
 

@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plataforma-masonica",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "plataforma-masonica"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+  // Las variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, etc.)
+  // se definen como Secrets/Vars del Worker en el panel de Cloudflare o con
+  // `wrangler secret put`, NO aqui. En local se leen de .env.local / .dev.vars.
+}
