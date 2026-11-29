@@ -1,22 +1,46 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/client";
 import AuthCard from "@/components/layout/AuthCard";
 import { Button, Input } from "@/components/ui";
+
+// Mensaje inicial segun el motivo de rechazo que devuelve /auth/callback (login con Google).
+function mensajeError(code: string | null): string {
+  if (code === "no-registrado")
+    return "Tu correo de Google no está vinculado a ninguna logia. Regístrate primero con la palabra clave de tu logia.";
+  if (code === "oauth")
+    return "No se pudo iniciar sesión con Google. Intenta de nuevo.";
+  return "";
+}
 
 export default function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  // Se inicializa con el posible error del callback de Google; luego el formulario lo sobrescribe.
+  const [error, setError] = useState(() => mensajeError(searchParams.get("error")));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError("");
     try { await login(email, password); router.push("/dashboard"); }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+  }
+
+  // Inicia el flujo OAuth con Google. El intercambio de código y el gate de logia ocurren
+  // en /auth/callback (servidor). Google solo autentica; no crea acceso por sí mismo.
+  async function loginGoogle() {
+    setError("");
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (error) setError("No se pudo iniciar con Google. Intenta de nuevo.");
   }
 
   return (
@@ -29,10 +53,9 @@ export default function LoginForm() {
         {error && <p className="text-rose-600 text-sm">{error}</p>}
         <Button type="submit" className="w-full">Entrar</Button>
       </form>
-      {/* Acceso con Google: fuera de alcance por ahora (botón desactivado). */}
-      <button type="button" disabled aria-disabled="true" title="Disponible próximamente"
-        className="btn btn-ghost w-full mt-3 opacity-50 cursor-not-allowed">
-        <span className="text-base">🔵</span> Continuar con Google (próximamente)
+      <button type="button" onClick={loginGoogle}
+        className="btn btn-ghost w-full mt-3">
+        <span className="text-base">🔵</span> Continuar con Google
       </button>
       <p className="text-sm text-slate-500 mt-6 text-center">
         ¿Aún no tienes cuenta? <Link href="/register" className="text-royal font-medium">Regístrate</Link>
